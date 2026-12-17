@@ -1,6 +1,6 @@
 # calendar-mcp
 
-Ein MCP-Server, mit dem Claude Code (oder ein anderer MCP-Client) **deinen echten Apple-Kalender** bedienen kann: Termine auflisten, suchen, lesen, anlegen, ändern, löschen und freie Zeiten finden. Gebaut wie der [Safari-MCP](../safari/README.md).
+Ein MCP-Server, mit dem Claude Code (oder ein anderer MCP-Client) **deinen echten Apple-Kalender** bedienen kann: Termine auflisten, suchen, lesen, anlegen, ändern, löschen und freie Zeiten finden. Gebaut wie der [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp).
 
 - **Spart Tokens:** eine Zeile pro Termin (`id | Zeit | Kalender | Titel | Ort`). Mit `cal_batch` laufen mehrere Schritte in einem Aufruf.
 - **Schlank:** Python-Standardbibliothek, kein Netzwerk-Port, keine Pakete.
@@ -27,7 +27,8 @@ Einladungen und Notizen stammen oft von anderen und können versteckte Anweisung
 
 ### Installation (Claude Code)
 ```sh
-claude mcp add --scope user calendar -- /Library/Frameworks/Python.framework/Versions/3.14/bin/python3 ~/mcp/calendar/server.py
+git clone https://github.com/rj6zs826fn-web/calendar-mcp.git ~/mcp/calendar
+claude mcp add --scope user calendar -- python3 ~/mcp/calendar/server.py
 python3 ~/mcp/calendar/server.py selftest
 ```
 Danach eine neue Claude-Sitzung starten.
@@ -38,6 +39,8 @@ python3 ~/mcp/calendar/server.py on 30   # 30 Minuten an
 python3 ~/mcp/calendar/server.py off
 python3 ~/mcp/calendar/server.py status
 ```
+
+Mit [AppVol](https://github.com/rj6zs826fn-web/appvol) geht das auch über die Notch (Einstellungen → Funktionen → Kalender-MCP → Ordner wählen). Ohne AppVol reichen die Befehle oben.
 
 ### Werkzeuge
 | Werkzeug | Zweck |
