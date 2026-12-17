@@ -650,7 +650,7 @@ def t_create(a):
     s, e, allday = times(a)
     p = {f: a[k] for k, f in FIELDS.items() if a.get(k)}
     name = calendars()[idx][0].strip()
-    confirm("create", f"Claude moechte einen Termin ANLEGEN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
+    confirm("create", f"Claude möchte einen Termin ANLEGEN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
             + f"\nKalender: {name}\n{ev_label(a['title'])}\nZeit: {fmt_when(s, e, allday)}",
             ["notify"] if a.get("notify_attendees") else [])
     uid = jxa(f"var P={json.dumps(p)};P.startDate=new Date({s});P.endDate=new Date({e});"
@@ -688,7 +688,7 @@ def t_update(a):
         p["alldayEvent"] = allday
     if not p:
         raise ToolError("nichts zu aendern")
-    confirm("update", "Claude moechte einen Termin AENDERN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
+    confirm("update", "Claude möchte einen Termin ÄNDERN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
             + f"\n{ev_label(old['t'])}\nZeit: {fmt_when(old['s'], old['e'], old['a'])}\nFelder: {', '.join(p)}",
             ["notify"] if a.get("notify_attendees") else [])
     # Kalender lehnt "Start nach Ende" ab: Reihenfolge je nach Verschieberichtung waehlen
@@ -714,7 +714,7 @@ def t_delete(a):
     old = current(a)
     if old["r"]:
         raise ToolError("Serientermine werden nicht geloescht (traefe alle Wiederholungen). Das macht der Nutzer in Kalender.")
-    confirm("delete", "Claude moechte einen Termin LOESCHEN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
+    confirm("delete", "Claude möchte einen Termin LÖSCHEN" + (" und Teilnehmer BENACHRICHTIGEN" if a.get("notify_attendees") else "")
             + f"\n{ev_label(old['t'])}\nZeit: {fmt_when(old['s'], old['e'], old['a'])}",
             ["delete", "notify"] if a.get("notify_attendees") else ["delete"])
     jxa(js_event(a["id"]) + "c.delete(x);return 'true';")
