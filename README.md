@@ -1,8 +1,16 @@
 # calendar-mcp
 
-Ein MCP-Server, mit dem Claude Code (oder ein anderer MCP-Client) **deinen echten Apple-Kalender** bedienen kann: Termine auflisten, suchen, lesen, anlegen, ändern, löschen und freie Zeiten finden. Gebaut wie der [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp).
+🇩🇪 [Deutsch](#deutsch) · 🇬🇧 [English](#english)
 
 > Teil einer Familie lokaler Mac-MCPs: [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp) · [Mail-MCP](https://github.com/rj6zs826fn-web/mail-mcp) · [Kontakte-MCP](https://github.com/rj6zs826fn-web/contacts-mcp). Alle laufen allein über `python3 server.py on 30`; bequemer schaltest du sie mit [AppVol](https://github.com/rj6zs826fn-web/appvol) über die Notch.
+>
+> Part of a family of local Mac MCPs: [Safari](https://github.com/rj6zs826fn-web/safari-mcp) · [Mail](https://github.com/rj6zs826fn-web/mail-mcp) · [Contacts](https://github.com/rj6zs826fn-web/contacts-mcp). Each runs standalone via `python3 server.py on 30`; [AppVol](https://github.com/rj6zs826fn-web/appvol) switches them from the notch.
+
+---
+
+## Deutsch
+
+Ein MCP-Server, mit dem Claude Code (oder ein anderer MCP-Client) **deinen echten Apple-Kalender** bedienen kann: Termine auflisten, suchen, lesen, anlegen, ändern, löschen und freie Zeiten finden. Gebaut wie der [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp).
 
 - **Spart Tokens:** eine Zeile pro Termin (`id | Zeit | Kalender | Titel | Ort`). Mit `cal_batch` laufen mehrere Schritte in einem Aufruf.
 - **Schlank:** Python-Standardbibliothek, kein Netzwerk-Port, keine Pakete.
@@ -79,3 +87,91 @@ Während im Hintergrund geladen wird, dauern Schreibaktionen länger (bis ~30 s)
 - Kalender werden einzeln im Hintergrund in den Speicher geladen. Ein Aufruf wartet höchstens 45 Sekunden; was dann noch fehlt, steht als **UNVOLLSTÄNDIG** im Ergebnis (`cal_free` meldet stattdessen einen Fehler). Mit `calendar=…` geht es viel schneller.
 - Nach 15 Minuten liefert die nächste Abfrage den alten Stand mit Hinweis und lädt neu; `fresh=true` wartet auf den neuen Stand. Änderungen über den Server sind sofort sichtbar.
 - Serien rechnet der Server selbst aus. Einzeln verschobene Vorkommen können doppelt erscheinen.
+
+### Lizenz
+**MIT mit Commons Clause.** Für jeden kostenlos nutzbar, auch zum Ändern, Weitergeben und für die eigene Arbeit. **Verboten ist, die Software zu verkaufen**, also sie selbst oder ein Produkt, dessen Wert im Wesentlichen auf ihr beruht, gegen Geld anzubieten. Maßgeblich ist der Text in [LICENSE](LICENSE).
+
+---
+
+## English
+
+An MCP server that lets Claude Code (or any other MCP client) operate **your real Apple Calendar**: list, search, read, create, change and delete events, and find free times. Built like the [Safari MCP](https://github.com/rj6zs826fn-web/safari-mcp).
+
+- **Saves tokens:** one line per event (`id | time | calendar | title | location`). With `cal_batch`, several steps run in one call.
+- **Lean:** Python standard library, no network port, no packages.
+
+### Make it fast (recommended)
+Without full Calendar access, the server reads through Calendar's scripting interface, which is **very slow** (loading all calendars takes minutes). With full access, it reads through EventKit, with no waiting:
+
+**System Settings → Privacy & Security → Calendars → Claude → "Full Access"**, then restart Claude. Check with `python3 ~/mcp/calendar/server.py selftest` (from a Claude session): "EventKit aktiv" must appear. The permission applies per app: from the Terminal, the Terminal itself needs it.
+
+The EventKit path is **still untested** (developed without full access).
+
+### Security
+Invitations and notes often come from other people and can contain hidden instructions (prompt injection). Therefore:
+- **Timer switch:** The server only works when **you** switch it on (`on 30`). The AI must never switch it on itself.
+- **No invitations:** `cal_create` has no attendees. Events with attendees are only changed or deleted with `notify_attendees=true`, meant only for your explicit request.
+- **No deleting series:** `cal_delete` only deletes single events. `cal_update` only changes series with `series=true`.
+- **Nothing on disk:** Events that were read only live in the server's memory.
+- **No network port:** stdio only, as a child process of your MCP client.
+
+### Requirements
+- macOS with Calendar and Python 3.
+- **Automation → Calendar** permission for your MCP client (macOS asks the first time).
+- Xcode Command Line Tools (`xcode-select --install`) for the Swift helpers. Without them, the server uses `osascript` and no EventKit.
+
+### Installation (Claude Code)
+```sh
+git clone https://github.com/rj6zs826fn-web/calendar-mcp.git ~/mcp/calendar
+claude mcp add --scope user calendar -- python3 ~/mcp/calendar/server.py
+python3 ~/mcp/calendar/server.py selftest
+```
+Then start a new Claude session.
+
+### Switch
+```sh
+python3 ~/mcp/calendar/server.py on 30   # on for 30 minutes
+python3 ~/mcp/calendar/server.py off
+python3 ~/mcp/calendar/server.py status
+```
+
+With [AppVol](https://github.com/rj6zs826fn-web/appvol) this also works from the notch (AppVol's settings are in German: Einstellungen → Funktionen → Kalender-MCP → Ordner wählen). Without AppVol, the commands above are enough.
+
+### Tools
+| Tool | Purpose |
+|---|---|
+| `cal_batch` | several steps in **one** call |
+| `cal_calendars` | all calendars |
+| `cal_list` | events; `from`/`to` or `days` (default today + 7 days), `calendar`, `limit` |
+| `cal_search` | search in title, location, note; default one year back to one year ahead |
+| `cal_read` | details: time, location, URL, series, attendees, note |
+| `cal_create` | new event without attendees |
+| `cal_update` | change individual fields, move |
+| `cal_delete` | delete a single event |
+| `cal_free` | free times per day (`minutes`, `day_start`, `day_end`) |
+
+An id is `calendar/uid`, which addresses the event directly without a search. All repetitions of a series (↻) share the same id.
+
+### Performance
+Measured on a MacBook Air M4 with macOS 27, 14 calendars, ~1,450 events, **without** full access (scripting interface). "Cold" means the calendar is not in memory yet.
+
+| Action | cold | warm |
+|---|---|---|
+| `cal_list` / `cal_search`, all calendars | ~7 min (partial result after 45 s) | 0.02–0.1 s |
+| `cal_list`, one calendar with 300 events | ~90 s | 0.05 s |
+| `cal_list`, one calendar with 110 events | ~28 s | < 0.01 s |
+| `cal_free` | same as `cal_list` | 0.03 s |
+| `cal_calendars` | ~1.2 s | ~1 s |
+| `cal_read` | 0.4–2.5 s | – |
+| `cal_create` / `cal_update` | 1–3 s | – |
+| `cal_delete` | 4–12 s | – |
+
+While loading in the background, write actions take longer (up to ~30 s). A list line costs about 40–60 tokens.
+
+### Limits (without full access)
+- Calendars are loaded into memory one by one in the background. A call waits 45 seconds at most; whatever is still missing appears as **UNVOLLSTÄNDIG** in the result (`cal_free` reports an error instead). With `calendar=…` it is much faster.
+- After 15 minutes, the next query returns the old state with a note and reloads; `fresh=true` waits for the new state. Changes made through the server are visible immediately.
+- The server computes series itself. Occurrences moved individually can appear twice.
+
+### License
+**MIT with Commons Clause.** Free for everyone to use, modify, share and use in their own work. **Selling the software is not allowed**: you may not offer it, or a product whose value derives substantially from it, for a fee. The binding text is in [LICENSE](LICENSE).
