@@ -2,16 +2,19 @@
 """Kalender-MCP: liest und bedient den echten Apple-Kalender (EventKit bei Vollzugriff, sonst JXA ueber Swift-Helfer).
 
 Server (stdio, kein Netzwerk-Port):  python3 server.py
-Schalter:                            python3 server.py on [Minuten] | off | status
+Schalter:                            python3 server.py on [Minuten|always] | off | status
+Protokoll:                           python3 server.py log [n]
 Selbsttest:                          python3 server.py selftest
 """
-import json, os, re, select, subprocess, sys, tempfile, threading, time
+import ctypes, ctypes.util, json, os, re, select, subprocess, sys, tempfile, threading, time
 from calendar import monthrange
 from datetime import date, datetime, timedelta
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 FLAG = HERE / ".enabled_until"
+LOG = Path.home() / "Library/Logs/mac-mcp/calendar.log"
+LOG_MAX = 5_000_000
 TTL = 900  # Sekunden; danach wird der Termin-Zwischenspeicher im Hintergrund erneuert
 DAYS = "Mo Di Mi Do Fr Sa So".split()
 BYDAY = "MO TU WE TH FR SA SU".split()
@@ -33,16 +36,106 @@ def write_flag(text):
 
 def enabled_until():
     try:
-        return float(FLAG.read_text())
+        return float(FLAG.read_text())  # "inf" = Dauerhaft-Modus
     except (OSError, ValueError):
         return 0.0
+
+
+def screen_locked():
+    try:
+        CG = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreGraphics"))
+        CF = ctypes.cdll.LoadLibrary(ctypes.util.find_library("CoreFoundation"))
+        CG.CGSessionCopyCurrentDictionary.restype = ctypes.c_void_p
+        CF.CFDictionaryGetValue.restype = ctypes.c_void_p; CF.CFDictionaryGetValue.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        CF.CFStringCreateWithCString.restype = ctypes.c_void_p; CF.CFStringCreateWithCString.argtypes = [ctypes.c_void_p, ctypes.c_char_p, ctypes.c_uint32]
+        CF.CFBooleanGetValue.argtypes = [ctypes.c_void_p]; CF.CFRelease.argtypes = [ctypes.c_void_p]
+        d = CG.CGSessionCopyCurrentDictionary()
+        if not d: return True  # no GUI session: treat as locked (safe side)
+        k = CF.CFStringCreateWithCString(None, b"CGSSessionScreenIsLocked", 0x08000100)
+        v = CF.CFDictionaryGetValue(d, k)
+        locked = bool(v and CF.CFBooleanGetValue(v))
+        CF.CFRelease(k); CF.CFRelease(d)
+        return locked
+    except Exception:
+        return True  # safe side
+
+
+# ---------- Protokoll ----------
+
+_tool = ""  # Werkzeug des laufenden Aufrufs (nur fuer das gate-Protokoll)
+
+
+def cut(v, n=300):
+    if isinstance(v, str):
+        return v[:n] + "…" if len(v) > n else v
+    if isinstance(v, dict):
+        return {k: cut(x, n) for k, x in v.items()}
+    if isinstance(v, list):
+        return [cut(x, n) for x in v]
+    return v
+
+
+def log(**ev):
+    """Eine JSON-Zeile anhaengen; Fehler hier duerfen nie einen Aufruf stoeren."""
+    try:
+        LOG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        if LOG.exists() and LOG.stat().st_size > LOG_MAX:
+            os.replace(LOG, LOG.with_name(LOG.name + ".1"))
+        ev = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "srv": "calendar", **ev}
+        fd = os.open(LOG, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        with os.fdopen(fd, "a") as f:
+            f.write(json.dumps(ev, ensure_ascii=False) + "\n")
+            f.flush()
+    except Exception:
+        pass
+
+
+def logged(name, args, fn, **extra):
+    """fn(args) ausfuehren und als call protokollieren; Fehler laufen unveraendert weiter."""
+    global _tool
+    _tool, t, out, err = name, time.time(), None, None
+    try:
+        out = fn(args)
+        return out
+    except BaseException as e:
+        err = cut(str(e))
+        raise
+    finally:
+        log(ev="call", tool=name, args=cut(args), ok=err is None, ms=round((time.time() - t) * 1000),
+            out_chars=len(out) if isinstance(out, str) else 0, err=err, **extra)
+
+
+def show_log(n):
+    try:
+        lines = LOG.read_text().splitlines()[-n:]
+    except OSError:
+        return print("(kein Protokoll)")
+    for l in lines:
+        try:
+            e = json.loads(l)
+            t = e["ts"][11:]
+            if e["ev"] == "call":
+                print(f"{t} {e['tool']} {'ok' if e['ok'] else 'FEHLER'} {e['ms']}ms {json.dumps(e['args'], ensure_ascii=False)}")
+            else:
+                print(f"{t} {e['ev']} " + " ".join(f"{k}={v}" for k, v in e.items() if k not in ("ts", "srv", "ev")))
+        except (ValueError, KeyError):
+            print(l)
+
+
+def mode_text(left):
+    return "dauerhaft (solange entsperrt)" if left == float("inf") else f"noch {left / 60:.0f} Min"
 
 
 def gate():
     left = enabled_until() - time.time()
     if left <= 0:
-        raise ToolError("Kalender-Zugriff ist AUS. Der Nutzer muss ihn selbst einschalten: "
-                        "python3 ~/mcp/calendar/server.py on 30")
+        why = "Kalender-Zugriff ist AUS. Der Nutzer muss ihn selbst einschalten: python3 ~/mcp/calendar/server.py on 30"
+    elif left == float("inf") and screen_locked():
+        why = "Mac ist gesperrt, Zugriff im Dauerhaft-Modus pausiert."
+    else:
+        return
+    log(ev="gate", tool=_tool, reason=why)
+    raise ToolError(why)
 
 
 # ---------- Swift-Helfer ----------
@@ -558,7 +651,7 @@ def t_batch(a):
         if name == "cal_batch" or name not in TOOLS:
             raise ToolError(f"Schritt {n}: unbekanntes Werkzeug {name}")
         try:
-            res = TOOLS[name][0](step.get("args") or {})
+            res = logged(name, step.get("args") or {}, TOOLS[name][0], batch=True)
         except ERRORS as e:
             out.append(f"{n} {name[4:]}: FEHLER {e} – Rest abgebrochen")
             break
@@ -612,7 +705,7 @@ INSTRUCTIONS = (
     "with attendees unless the user explicitly asked for that. Without full calendar access, loading is slow (minutes): a "
     "result marked UNVOLLSTAENDIG is partial, so tell the user or ask again later. A calendar filter is much faster; "
     "loaded calendars are served from memory. Use cal_batch to save round trips. If a tool says the switch is off, give the user the command "
-    "`python3 ~/mcp/calendar/server.py on 30` and wait; never switch it on yourself."
+    "`python3 ~/mcp/calendar/server.py on 30` and wait; never switch it on yourself (`on always`, the Dauerhaft mode, is also only for the user)."
 )
 
 
@@ -634,7 +727,7 @@ def handle(msg):
         try:
             if not fn:
                 raise ToolError("unbekanntes Werkzeug")
-            out = fn(p.get("arguments") or {})
+            out = logged(p.get("name"), p.get("arguments") or {}, fn)
             r = {"content": [{"type": "text", "text": out}]}
         except ERRORS as e:
             r = {"content": [{"type": "text", "text": f"Fehler: {e}"}], "isError": True}
@@ -709,6 +802,30 @@ def selftest():
         assert r["result"]["isError"] and "AUS" in r["result"]["content"][0]["text"]
     finally:
         FLAG = real
+    global LOG, LOG_MAX, screen_locked
+    real_log, real_max, real_lock, real_flag = LOG, LOG_MAX, screen_locked, FLAG
+    tmp = Path(tempfile.mkdtemp())
+    LOG, FLAG = tmp / "logs" / "calendar.log", tmp / "flag"
+    try:
+        write_flag("inf")
+        screen_locked = lambda: False
+        gate()
+        screen_locked = lambda: True
+        try:
+            gate(); raise AssertionError("gesperrt, aber offen")
+        except ToolError as e:
+            assert "gesperrt" in str(e)
+        write_flag(str(time.time() + 60))
+        gate()  # Zeitmodus prueft die Sperre nicht
+        logged("cal_x", {"q": "a" * 400}, lambda a: "abc")
+        e = [json.loads(l) for l in LOG.read_text().splitlines()]
+        assert e[-1]["ev"] == "call" and e[-1]["out_chars"] == 3 and len(e[-1]["args"]["q"]) == 301
+        assert oct(LOG.stat().st_mode & 0o777) == "0o600"
+        LOG_MAX = 10
+        log(ev="x")
+        assert LOG.with_name("calendar.log.1").exists() and len(LOG.read_text().splitlines()) == 1
+    finally:
+        LOG, LOG_MAX, screen_locked, FLAG = real_log, real_max, real_lock, real_flag
     assert osa("function run(){return 6*7}") == "42"  # Swift-Helfer laeuft
     fast = ask("ek", {"from": 0, "to": 1}, 20)["ok"]
     print("selftest ok" + (" (EventKit aktiv)" if fast else " (JXA, kein Kalender-Vollzugriff fuer EventKit)"))
@@ -717,15 +834,28 @@ def selftest():
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "serve"
     if cmd == "on":
-        mins = float(sys.argv[2]) if len(sys.argv) > 2 else 30
-        write_flag(str(time.time() + mins * 60))
-        print(f"Kalender-Zugriff AN fuer {mins:g} Min (bis {time.strftime('%H:%M', time.localtime(enabled_until()))})")
+        arg = sys.argv[2] if len(sys.argv) > 2 else "30"
+        if arg in ("always", "dauerhaft"):
+            write_flag("inf")
+            log(ev="switch", mode="on always")
+            print("Kalender-Zugriff AN dauerhaft (solange entsperrt)")
+        else:
+            mins = float(arg)
+            write_flag(str(time.time() + mins * 60))
+            log(ev="switch", mode=f"on {mins:g}")
+            print(f"Kalender-Zugriff AN fuer {mins:g} Min (bis {time.strftime('%H:%M', time.localtime(enabled_until()))})")
     elif cmd == "off":
         write_flag("0")
+        log(ev="switch", mode="off")
         print("Kalender-Zugriff AUS")
     elif cmd == "status":
         left = enabled_until() - time.time()
-        print(f"AN, noch {left / 60:.0f} Min" if left > 0 else "AUS")
+        if left > 0 and left == float("inf"):
+            print(f"AN {mode_text(left)}, gerade: " + ("gesperrt (pausiert)" if screen_locked() else "entsperrt"))
+        else:
+            print(f"AN, {mode_text(left)}" if left > 0 else "AUS")
+    elif cmd == "log":
+        show_log(int(sys.argv[2]) if len(sys.argv) > 2 else 20)
     elif cmd == "selftest":
         selftest()
     else:

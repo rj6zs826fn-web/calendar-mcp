@@ -46,11 +46,17 @@ Danach eine neue Claude-Sitzung starten.
 ### Schalter
 ```sh
 python3 ~/mcp/calendar/server.py on 30   # 30 Minuten an
+python3 ~/mcp/calendar/server.py on always   # dauerhaft
 python3 ~/mcp/calendar/server.py off
 python3 ~/mcp/calendar/server.py status
 ```
 
 Mit [AppVol](https://github.com/rj6zs826fn-web/appvol) geht das auch über die Notch (Einstellungen → Funktionen → Kalender-MCP → Ordner wählen). Ohne AppVol reichen die Befehle oben.
+
+**Dauerhaft-Modus:** `on always` (in AppVol der Knopf „Dauerhaft“) hält den Server an, solange der Mac entsperrt ist; bei gesperrtem Bildschirm pausiert er. `off` beendet ihn. Nur du schaltest ihn ein, nie die KI.
+
+### Protokoll
+Jeder Aufruf (bei `cal_batch` jeder Schritt einzeln) steht als JSON-Zeile in `~/Library/Logs/mac-mcp/calendar.log` (Rechte 600): Zeit, Werkzeug, Argumente (Texte auf 300 Zeichen gekürzt), ok, Dauer, Länge der Antwort, Fehler. Außerdem abgelehnte Aufrufe (`gate`) und Schalter-Wechsel (`switch`). Nicht protokolliert: Antworttexte, Termininhalte. Ab 5 MB wird zu `calendar.log.1` rotiert (maximal 2 Dateien). Ansehen: `python3 server.py log [n]`.
 
 ### Werkzeuge
 | Werkzeug | Zweck |
@@ -131,11 +137,17 @@ Then start a new Claude session.
 ### Switch
 ```sh
 python3 ~/mcp/calendar/server.py on 30   # on for 30 minutes
+python3 ~/mcp/calendar/server.py on always   # permanent
 python3 ~/mcp/calendar/server.py off
 python3 ~/mcp/calendar/server.py status
 ```
 
 With [AppVol](https://github.com/rj6zs826fn-web/appvol) this also works from the notch (AppVol's settings are in German: Einstellungen → Funktionen → Kalender-MCP → Ordner wählen). Without AppVol, the commands above are enough.
+
+**Permanent mode:** `on always` (the "Dauerhaft" button in AppVol) keeps the server on while the Mac is unlocked; it pauses while the screen is locked. `off` ends it. Only you switch it on, never the AI.
+
+### Audit log
+Every call (each step of `cal_batch` separately) is written as a JSON line to `~/Library/Logs/mac-mcp/calendar.log` (mode 600): time, tool, arguments (strings cut to 300 chars), ok, duration, response length, error. Also refused calls (`gate`) and switch changes (`switch`). Not logged: response text, event contents. Rotates to `calendar.log.1` at 5 MB (two files at most). View with `python3 server.py log [n]`.
 
 ### Tools
 | Tool | Purpose |
