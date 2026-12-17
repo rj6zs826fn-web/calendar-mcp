@@ -2,6 +2,8 @@
 
 Ein MCP-Server, mit dem Claude Code (oder ein anderer MCP-Client) **deinen echten Apple-Kalender** bedienen kann: Termine auflisten, suchen, lesen, anlegen, ändern, löschen und freie Zeiten finden. Gebaut wie der [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp).
 
+> Teil einer Familie lokaler Mac-MCPs: [Safari-MCP](https://github.com/rj6zs826fn-web/safari-mcp) · [Mail-MCP](https://github.com/rj6zs826fn-web/mail-mcp) · [Kontakte-MCP](https://github.com/rj6zs826fn-web/contacts-mcp). Alle laufen allein über `python3 server.py on 30`; bequemer schaltest du sie mit [AppVol](https://github.com/rj6zs826fn-web/appvol) über die Notch.
+
 - **Spart Tokens:** eine Zeile pro Termin (`id | Zeit | Kalender | Titel | Ort`). Mit `cal_batch` laufen mehrere Schritte in einem Aufruf.
 - **Schlank:** Python-Standardbibliothek, kein Netzwerk-Port, keine Pakete.
 
