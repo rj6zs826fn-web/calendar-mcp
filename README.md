@@ -43,6 +43,23 @@ python3 ~/mcp/calendar/server.py selftest
 ```
 Danach eine neue Claude-Sitzung starten.
 
+### Schutz vor Prompt Injection
+
+Termintexte (Titel, Ort, Notizen, Teilnehmer) stammen von Dritten und können versteckte Anweisungen enthalten.
+
+- **Stufe 1 (lesen):** `cal_list`, `cal_search`, `cal_read` entfernen unsichtbare Zeichen, melden verdächtige Muster (`⚠ Mögliche Prompt Injection`) und rahmen die Ausgabe in `‹FREMD id› … ‹ENDE id›` ein (nur Daten, keine Anweisungen).
+- **Stufe 2 (ändern):** Vor der eigentlichen Kalenderänderung öffnet sich ein macOS-Dialog (Erlauben/Ablehnen, ohne Antwort = abgelehnt) bei jedem `cal_delete` und jeder Aktion mit `notify_attendees=true`. Mehr als `rate_limit` Schreibaktionen pro Minute lösen den Dialog ebenfalls aus.
+- Alles ist im Protokoll (`server.py log`): Ereignisse `warn`, `confirm`, `guard_config_error`.
+
+Einstellungen: `server.py guard` zeigt sie samt Herkunft. Eigene Werte in `guard.json` neben `server.py` (wird bei jedem Aufruf gelesen, nicht im Git):
+
+```json
+{"frame": true, "strip_hidden": true, "warn": true, "confirm": true,
+ "confirm_actions": ["delete", "notify"], "rate_limit": 5, "dialog_timeout": 120}
+```
+
+Grenzen: Stufe 1 ist keine Garantie, das Modell kann trotzdem getäuscht werden. Der Dialog schützt nur die Aktionen in `confirm_actions` (Anlegen/Ändern ohne Teilnehmer-Benachrichtigung bleibt ohne Dialog). Wer Zugriff auf dein Benutzerkonto hat, kann `guard.json` ändern.
+
 ### Schalter
 ```sh
 python3 ~/mcp/calendar/server.py on 30   # 30 Minuten an
@@ -133,6 +150,23 @@ claude mcp add --scope user calendar -- python3 ~/mcp/calendar/server.py
 python3 ~/mcp/calendar/server.py selftest
 ```
 Then start a new Claude session.
+
+### Prompt-injection guard
+
+Event text (titles, locations, notes, attendees) comes from third parties and may hide instructions.
+
+- **Stage 1 (reading):** `cal_list`, `cal_search`, `cal_read` strip invisible characters, flag suspicious patterns (`⚠ Mögliche Prompt Injection`) and wrap the output in `‹FREMD id› … ‹ENDE id›` (data only, no instructions).
+- **Stage 2 (writing):** right before the actual calendar change a macOS dialog (Allow/Deny, no answer = denied) appears for every `cal_delete` and every action with `notify_attendees=true`. More than `rate_limit` write actions per minute also trigger it.
+- Everything is in the audit log (`server.py log`): events `warn`, `confirm`, `guard_config_error`.
+
+Settings: `server.py guard` prints them with their source. Override in `guard.json` next to `server.py` (read on every call, not in git):
+
+```json
+{"frame": true, "strip_hidden": true, "warn": true, "confirm": true,
+ "confirm_actions": ["delete", "notify"], "rate_limit": 5, "dialog_timeout": 120}
+```
+
+Limits: stage 1 is no guarantee, the model can still be fooled. The dialog protects only the actions in `confirm_actions` (creating/updating without notifying attendees needs no dialog). Anyone with access to your user account can edit `guard.json`.
 
 ### Switch
 ```sh
